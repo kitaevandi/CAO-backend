@@ -4,16 +4,16 @@ const pool = require('../db');
 const { authMiddleware, adminMiddleware } = require('../middleware/auth');
 
 const CategoryFilterStrategy =
-  require('../strategies/CategoryFilterStrategy');
+  require('strategies/CategoryFilterStrategy');
 
 const SearchFilterStrategy =
-  require('../strategies/SearchFilterStrategy');
+  require('strategies/SearchFilterStrategy');
 
 const ApprovePlaceCommand =
-    require('../commands/ApprovePlaceCommand');
+    require('commands/ApprovePlaceCommand');
 
 const DeletePlaceCommand =
-    require('../commands/DeletePlaceCommand');
+    require('commands/DeletePlaceCommand');
 
 async function getPlaceDetails(placeId) {
   const [categories] = await pool.query(
