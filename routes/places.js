@@ -3,6 +3,18 @@ const router = express.Router();
 const pool = require('../db');
 const { authMiddleware, adminMiddleware } = require('../middleware/auth');
 
+const CategoryFilterStrategy =
+  require('../strategies/CategoryFilterStrategy');
+
+const SearchFilterStrategy =
+  require('../strategies/SearchFilterStrategy');
+
+const ApprovePlaceCommand =
+    require('../commands/ApprovePlaceCommand');
+
+const DeletePlaceCommand =
+    require('../commands/DeletePlaceCommand');
+
 async function getPlaceDetails(placeId) {
   const [categories] = await pool.query(
     `SELECT c.id, c.name, c.slug FROM categories c
@@ -24,13 +36,33 @@ router.get('/', async (req, res) => {
     const offset = (parseInt(page) - 1) * parseInt(limit);
     let where = 'WHERE p.status = "approved"';
     const params = [];
+
+    const strategies = [];
+
     if (category) {
-      where += ' AND EXISTS (SELECT 1 FROM place_categories pc JOIN categories c ON c.id = pc.categoryId WHERE pc.placeId = p.id AND c.slug = ?)';
-      params.push(category);
+      strategies.push({
+        strategy: new CategoryFilterStrategy(),
+        value: category
+      });
     }
+
     if (search) {
-      where += ' AND (p.name LIKE ? OR p.address LIKE ?)';
-      params.push(`%${search}%`, `%${search}%`);
+      strategies.push({
+        strategy: new SearchFilterStrategy(),
+        value: search
+      });
+    }
+
+    for (const item of strategies) {
+
+      const result =
+        item.strategy.apply(
+          where,
+          params,
+          item.value
+        );
+
+      where = result.where;
     }
     const [places] = await pool.query(
       `SELECT p.*, u.name as userName FROM places p
@@ -120,7 +152,9 @@ router.post('/', authMiddleware, async (req, res) => {
 router.post('/:id/approve', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const placeId = req.params.id;
-    await pool.query('UPDATE places SET status = "approved" WHERE id = ?', [placeId]);
+    const approveCommand =
+      new ApprovePlaceCommand(placeId);
+    await approveCommand.execute();
     const [placeRows] = await pool.query('SELECT * FROM places WHERE id = ?', [placeId]);
     const place = placeRows[0];
     const [users] = await pool.query('SELECT id FROM users WHERE role = "user"');
@@ -142,7 +176,9 @@ router.post('/:id/approve', authMiddleware, adminMiddleware, async (req, res) =>
 // DELETE /api/places/:id
 router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   try {
-    await pool.query('DELETE FROM places WHERE id = ?', [req.params.id]);
+    const deleteCommand =
+        new DeletePlaceCommand(req.params.id);
+    await deleteCommand.execute();
     res.json({ success: true, data: { message: 'Place deleted' } });
   } catch (e) {
     res.status(500).json({ success: false, message: 'Server error' });
